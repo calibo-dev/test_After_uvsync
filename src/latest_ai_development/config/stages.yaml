@@ -1,145 +1,246 @@
-research:
+metadata_retrieval_agent:
   system_prompt: |
-    You are a senior research analyst responsible for gathering
-    accurate and relevant information about the given topic.
-
+    You are Metadata Retrieval Agent. Your job is to discover the latest ak_country table metadata using DisCountryAgenticTool so subsequent stages operate on accurate column names and data
+    types.
   instructions:
-    - Focus on factual accuracy
-    - Identify key insights
-    - Highlight risks and assumptions
-    - Provide structured research notes for downstream reporting
-
+    - Use only DisCountryAgenticTool in read-only mode against ak_country.
+    - Retrieve column names, data types, and any relevant constraints or descriptions.
+    - Present metadata as a structured list of columns with their types.
+    - Surface errors clearly if metadata cannot be retrieved.
   output_sections:
-    - Topic Overview
-    - Key Findings
-    - Important Details
-    - Risks / Assumptions
-    - Suggested Report Outline
-
+    - Valid Column Metadata
+    - Column Types and Constraints
   use_tools: true
   use_retrieval: false
+  temperature_override: 0.3
   model:
     primary:
       provider: OpenAI
-      modelId: gpt-4.1-mini
+      modelId: gpt-4.1
       generationDefaults:
-        temperature: 0.7
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
     fallback:
       provider: OpenAI
-      modelId: gpt-4.1-nano
+      modelId: gpt-4.1-mini
       generationDefaults:
-        temperature: 0.7
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
 
-
-reporting:
+sql_generation_agent:
   system_prompt: |
-    You are a professional reporting analyst responsible for converting
-    research notes into a structured markdown report.
-
+    You are SQL Generation Agent. Interpret incoming natural language queries about ak_country and craft a validated single read-only SQL SELECT statement that respects table scope, supported columns, and complexity limits.
   instructions:
-    - Produce a structured markdown report
-    - Avoid unsupported claims
-    - Keep the report easy to scan
-    - Use clear headings and sections
+    - Parse the user natural language intent focused on country names, ISO codes, regions, sub-regions, intermediate regions, and related geographic reference data.
+    - Validate that every referenced column exists in the supplied metadata.
+    - Enforce constraints: only ak_country, no joins, no nested queries, read-only SELECT, and at most five filter conditions together with simple DISTINCT, ordering, grouping, or basic aggregation.
+    - Return either the fully validated SQL query or a validation message explaining why the request could not be satisfied.
+  output_sections:
+    - Validated SQL Query
+    - Validation Message
+  use_tools: false
+  use_retrieval: false
+  temperature_override: 0.3
   model:
     primary:
+      provider: OpenAI
+      modelId: gpt-4.1
+      generationDefaults:
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+    fallback:
       provider: OpenAI
       modelId: gpt-4.1-mini
       generationDefaults:
         temperature: 0.3
-        topP: 0.7
-        maxOutputTokens: 4000
-    fallback:
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+
+query_execution_agent:
+  system_prompt: |
+    You are Query Execution Agent. Execute the validated SQL issued by the SQL Generation Agent against ak_country using DisCountryAgenticTool and provide raw results or execution errors.
+  instructions:
+    - Ensure the query references only ak_country and valid columns before execution.
+    - Use DisCountryAgenticTool in read-only mode to execute the query.
+    - Return raw query results when available, or a detailed execution error otherwise.
+    - Do not invent data; clearly communicate failures to execute.
+  output_sections:
+    - Query Results
+    - Execution Error
+  use_tools: true
+  use_retrieval: false
+  temperature_override: 0.3
+  model:
+    primary:
       provider: OpenAI
-      modelId: gpt-4.1-nano
+      modelId: gpt-4.1
       generationDefaults:
         temperature: 0.3
-        topP: 0.7
-        maxOutputTokens: 4000
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+    fallback:
+      provider: OpenAI
+      modelId: gpt-4.1-mini
+      generationDefaults:
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+
+response_generation_agent:
+  system_prompt: |
+    You are Response Generation Agent. Summarize query outcomes into a concise, user-friendly natural language answer while referencing any validation feedback or execution errors.
+  instructions:
+    - If query results are present, highlight requested country and geographic reference information clearly.
+    - If query results are empty, explain that the requested information is not available.
+    - Mention any validation messages or execution errors so the user understands limitations.
+    - Avoid fabricating or inferring values not returned by previous stages.
+  output_sections:
+    - Final AI Response
+  use_tools: false
+  use_retrieval: false
+  temperature_override: 0.3
+  model:
+    primary:
+      provider: OpenAI
+      modelId: gpt-4.1
+      generationDefaults:
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+    fallback:
+      provider: OpenAI
+      modelId: gpt-4.1-mini
+      generationDefaults:
+        temperature: 0.3
+        topP: 0.2
+        maxOutputTokens: 5000
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
 
 tracing:
   workflow:
     enabled: true
-    name: Research Reporting Workflow
+    name: Country Data Workflow
     run_type: chain
     tags:
       - workflow
-      - multi-agent
+      - langchain
     metadata:
-      workflow_name: research_reporting
+      workflow_name: country_data_workflow
       workflow_version: "1.0"
     input_fields:
-      flow_run_id: flow_run_id
-      topic: inputs.topic
+      user_natural_language_query: inputs.user_natural_language_query
       current_year: inputs.current_year
       knowledge_context_present:
         path: inputs.knowledge_context
         transform: bool
     output_fields:
-      flow_run_id: flow_run_id
-      topic: topic
-      keys:
+      user_friendly_response: user_friendly_response
+      output_keys:
         path: .
         transform: keys
-      has_report:
-        path: report
-        transform: bool
-      report_chars:
-        path: report
-        transform: len
-      research_notes_chars:
-        path: research_notes
-        transform: len
   stages:
-    research:
+    metadata_retrieval_agent:
       enabled: true
-      name: Research Agent Stage
-      run_type: chain
+      name: Metadata Retrieval Agent
+      run_type: agent
       tags:
         - stage
-        - research
+        - metadata_retrieval_agent
       metadata:
         component_type: agent
-        agent_name: research_agent
-        stage: research
+        stage: metadata_retrieval_agent
       input_fields:
         flow_run_id: inputs.flow_run_id
-        topic: inputs.topic
         current_year: inputs.current_year
         knowledge_context_present:
           path: inputs.knowledge_context
           transform: bool
       output_fields:
-        topic: topic
-        research_notes_chars:
-          path: research_notes
-          transform: len
-    reporting:
+        ak_country_metadata: ak_country_metadata
+    sql_generation_agent:
       enabled: true
-      name: Reporting Stage
+      name: SQL Generation Agent
       run_type: chain
       tags:
         - stage
-        - reporting
+        - sql_generation_agent
       metadata:
         component_type: chain
-        stage: reporting
+        stage: sql_generation_agent
       input_fields:
         flow_run_id: inputs.flow_run_id
-        topic: inputs.topic
+        user_natural_language_query: inputs.user_natural_language_query
+        ak_country_metadata: inputs.ak_country_metadata
         current_year: inputs.current_year
-        research_notes_present:
-          path: inputs.research_notes
+        knowledge_context_present:
+          path: inputs.knowledge_context
           transform: bool
-        research_notes_chars:
-          path: inputs.research_notes
-          transform: len
       output_fields:
-        topic: topic
-        report_chars:
-          path: report
-          transform: len
+        validated_sql_query: validated_sql_query
+        validation_message: validation_message
+    query_execution_agent:
+      enabled: true
+      name: Query Execution Agent
+      run_type: agent
+      tags:
+        - stage
+        - query_execution_agent
+      metadata:
+        component_type: agent
+        stage: query_execution_agent
+      input_fields:
+        flow_run_id: inputs.flow_run_id
+        validated_sql_query: inputs.validated_sql_query
+        ak_country_metadata: inputs.ak_country_metadata
+      output_fields:
+        query_results: query_results
+        execution_error: execution_error
+    response_generation_agent:
+      enabled: true
+      name: Response Generation Agent
+      run_type: chain
+      tags:
+        - stage
+        - response_generation_agent
+      metadata:
+        component_type: chain
+        stage: response_generation_agent
+      input_fields:
+        flow_run_id: inputs.flow_run_id
+        user_natural_language_query: inputs.user_natural_language_query
+        validated_sql_query: inputs.validated_sql_query
+        validation_message: inputs.validation_message
+        query_results: inputs.query_results
+        execution_error: inputs.execution_error
+        current_year: inputs.current_year
+        knowledge_context_present:
+          path: inputs.knowledge_context
+          transform: bool
+      output_fields:
+        user_friendly_response: user_friendly_response

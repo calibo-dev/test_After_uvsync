@@ -1,13 +1,13 @@
-name: latest_ai_development_workflow
-description: Sequential research and reporting workflow
+name: country_data_workflow
+description: Country data query workflow powered by ak_country metadata, SQL validation, execution, and response formatting
 
-stages: 
-  - research
-  - reporting
+stages:
+  - metadata_retrieval_agent
+  - sql_generation_agent
+  - query_execution_agent
+  - response_generation_agent
 
 execution:
   mode: sequential
   save_output: false
 
-output:
-  file: report.md

@@ -46,14 +46,14 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
-    description="LangChain workflow for automated research and report generation",
+    description="LangChain workflow for country metadata, SQL validation, execution, and response formatting",
     root_path=API_ROOT_PATH,
     lifespan=lifespan,
 )
 
 
 class AskRequest(BaseModel):
-    topic: str
+    user_natural_language_query: str
 
 
 @app.get("/health")
@@ -72,13 +72,13 @@ def ask(request: AskRequest) -> dict[str, str]:
     flow_run_id = uuid4().hex[:12]
 
     logger.info(
-        "Request started | flow_run_id=%s | topic=%s",
+        "Request started | flow_run_id=%s | user_query=%s",
         flow_run_id,
-        request.topic,
+        request.user_natural_language_query,
     )
 
     inputs = {
-        "topic": request.topic,
+        "user_natural_language_query": request.user_natural_language_query,
         "current_year": datetime.now().year,
         "knowledge_context": "",
     }
@@ -92,9 +92,9 @@ def ask(request: AskRequest) -> dict[str, str]:
             result = workflow.kickoff(inputs)
     except Exception as exc:
         logger.exception(
-            "Request failed | flow_run_id=%s | topic=%s",
+            "Request failed | flow_run_id=%s | user_query=%s",
             flow_run_id,
-            request.topic,
+            request.user_natural_language_query,
         )
         raise HTTPException(
             status_code=500,
@@ -102,14 +102,14 @@ def ask(request: AskRequest) -> dict[str, str]:
         ) from exc
 
     logger.info(
-        "Request completed | flow_run_id=%s | topic=%s",
+        "Request completed | flow_run_id=%s | user_query=%s",
         flow_run_id,
-        request.topic,
+        request.user_natural_language_query,
     )
 
     return {
-        "topic": result.get("topic"),
-        "report": result.get("report"),
+        "flow_run_id": flow_run_id,
+        "user_friendly_response": result.get("user_friendly_response", ""),
     }
 
 
